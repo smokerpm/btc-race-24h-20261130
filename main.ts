@@ -8,15 +8,15 @@
 // Every kit baseline loses too (buy-and-hold -$2.77, momentum -$3.26, ema-cross
 // -$86.30, rsi-bollinger -$48.08, adx-momentum -$22.29, hold-cash $0.00), and a
 // 288-config grid sweep found nothing above -$1.83. The edge on this window is slow
-// trend: sit in cash while the price is below its 2-hour mean, buy everything when it
+// trend: sit in cash while the price is below its 115-minute mean, buy everything when it
 // crosses back above, ride the swing, and sell everything only when it falls 30 bps
 // below that mean. The 30 bps exit band (vs a 5 bps entry band) is hysteresis on
 // purpose: it keeps the bot in the rally instead of whipsawing out on noise.
 //
-//   - Entry: close > SMA(120 closes) * 1.0005 -> buy with ALL cash (one order).
-//   - Exit:  close < SMA(120 closes) * 0.9970 -> sell the WHOLE position (one order).
+//   - Entry: close > SMA(115 closes) * 1.0005 -> buy with ALL cash (one order).
+//   - Exit:  close < SMA(115 closes) * 0.9970 -> sell the WHOLE position (one order).
 //   - Nothing else trades. No core, no grid, no probe: the bot is flat most of the
-//     window (first 120 bars it cannot trade at all — no SMA yet) and makes 2 round
+//     window (first 115 bars it cannot trade at all — no SMA yet) and makes 2 round
 //     trips on the dev window.
 //
 // Robustness (offline replay of the harness's own fill math, validated to the
@@ -36,16 +36,20 @@
 //
 // Chosen parameters (grid-searched on the frozen 24h dev window, 1,440 bars, with an
 // offline replay of the harness's own fill math, then confirmed with the kit's
-// grade-local): SMA_N 120, ENTRY_BPS 5, EXIT_BPS 30, MAX_SLIPPAGE 100 bps.
-// Dev: net PnL about +19.7 USDC, 4 trades, max drawdown about 1.1% (see
+// grade-local): SMA_N 115, ENTRY_BPS 5, EXIT_BPS 30, MAX_SLIPPAGE 100 bps.
+// N=115 is the best of the 60-config neighbourhood N 110-130 x entry 0-10 bps x
+// exit 20-35 bps (all positive, +$4.52 to +$20.05); at the 30 bps exit the ridge is
+// flat in N (115: +$20.05, 120: +$19.69, 125: +$19.69), so 115 is the ridge maximum,
+// not a sharp spike — the exit threshold, not N, is the sensitive dimension.
+// Dev: net PnL about +20.1 USDC, 4 trades, max drawdown about 1.1% (see
 // NOTES-24H.md beside this repo for the variants tried, including the grid that
 // looked good on the 4h window but loses here).
 
 import { runBars, type Bar, type BarsState, type BuyInput, type SellInput } from './vendor/makefun-bars.ts';
 
 const SYMBOL = 'CBBTC';
-/** The trend filter's lookback: 120 one-minute closes (2 hours). */
-const SMA_N = 120;
+/** The trend filter's lookback: 115 one-minute closes (1h 55m). */
+const SMA_N = 115;
 /** Buy when the close is this far above the SMA, in bps (5 bps). */
 const ENTRY_BPS = 5;
 /** Sell when the close is this far below the SMA, in bps (30 bps). */
@@ -82,7 +86,7 @@ await runBars({
     const mean = sma();
     const held = state.positions.get(SYMBOL);
     const qty = held === undefined ? 0n : held.qty;
-    // Flat and the price has crossed back above its 2-hour mean: buy everything.
+    // Flat and the price has crossed back above its 115-minute mean: buy everything.
     if (qty === 0n) {
       if (close > mean * (1 + ENTRY_BPS / 10000)) {
         const cash = state.cash;
@@ -91,7 +95,7 @@ await runBars({
       }
       return [];
     }
-    // Long and the price has fallen 30 bps below its 2-hour mean: sell everything.
+    // Long and the price has fallen 30 bps below its 115-minute mean: sell everything.
     if (close < mean * (1 - EXIT_BPS / 10000)) {
       return [{ side: 'sell', symbol: SYMBOL, qty, max_slippage_bps: MAX_SLIPPAGE_BPS } satisfies SellInput];
     }
